@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Rock In</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="style.css"></head><body>
+<div class="phone app full" id="home">
+ <div class="view" id="view">
+        <div class="sheet">
+          <p class="num"><b data-n="week"></b> of <span data-n="goal"></span> this week</p>
+          <div class="week" id="week"></div>
+          <div class="two"><button class="main" data-stamp="gym" id="showed"></button><button class="main ink" data-stamp="rest" id="rest"></button></div>
+        </div>
+        <div class="sets">
+          <div class="roll" id="roll">
+            <div id="track" aria-hidden="true"></div>
+            <button id="more" aria-label="Add a set"></button><button id="less" aria-label="Take one back"></button>
+          </div>
+          <p aria-live="polite">sets to failure all time, <span data-n="today"></span> today</p>
+        </div>
+        <div class="rows" id="rows"></div>
+        <section class="goals" aria-labelledby="gh">
+          <h3 id="gh">Goals</h3>
+          <ul id="gopen"></ul>
+          <form id="gform"><label class="hid" for="gin">New goal</label><input id="gin" type="text" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="300" placeholder="Add a goal"><button>Add</button></form>
+          <button type="button" id="gmore" aria-expanded="false" aria-controls="gfold" hidden><span></span></button>
+          <div id="gfold" inert><ul id="gdone"></ul></div>
+        </section>
+        <button type="button" id="note" class="diary"><span id="nline"></span><b id="nact"></b></button>
+        <div class="foot"><button type="button" id="fresh" hidden></button><button type="button" id="pin" hidden>Add widget</button><button type="button" id="backup">Back up</button><button type="button" id="restore">Restore</button><span id="ver"></span></div>
+        
+       </div>
+        <div class="page" id="page" role="dialog" aria-label="Journal" hidden>
+          <div class="ptop"><button type="button" class="shut" id="shut">Close</button><button type="button" class="save" id="psave">Save</button></div>
+          <h3 id="pdate"></h3>
+          <textarea id="entry" aria-label="Journal entry" placeholder="Let it out."></textarea>
+        </div>
+        <div class="page look" id="look" role="dialog" aria-labelledby="lname" hidden>
+          <div class="ptop"><button type="button" class="shut" id="lshut">Close</button></div>
+          <h3 id="lname"></h3>
+          <div class="dow" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+          <div id="months"></div>
+        </div>
+        <div class="day" id="day" role="dialog" aria-labelledby="dname" hidden><div>
+          <div class="dtop"><h3 id="dname"></h3><button type="button" class="shut" id="dshut">Close</button></div>
+          <p id="ddate"></p>
+          <label class="hid" for="dnote">Note for this day</label><textarea id="dnote" rows="2"></textarea>
+          <div class="two"><button type="button" class="main" id="dyes">Did it</button><button type="button" class="main not" id="dno">Missed it</button></div>
+        </div></div>
+        
+ <div class="day" id="gcard" role="dialog" aria-labelledby="gct" hidden><div>
+   <div class="dtop"><h3 id="gct">Goal</h3><button type="button" class="shut" id="gshut">Close</button></div>
+   <p id="gwhen"></p>
+   <label class="hid" for="gtext">Goal</label><textarea id="gtext" rows="2" maxlength="300"></textarea>
+   <div class="two"><button type="button" class="main not" id="gdel">Delete</button><button type="button" class="main" id="gsave">Save</button></div>
+ </div></div>
+ <div class="day" id="ask" role="dialog" aria-labelledby="at" hidden><div><h3 id="at"></h3><p id="ap"></p><div class="two"><button type="button" class="main not" id="ano">Keep mine</button><button type="button" class="main" id="ayes">Use backup</button></div></div></div>
+ <div class="splash" id="splash"></div>
+ <div class="back" id="back" hidden>
+      <h3 id="ct"></h3><p id="cs"></p>
+      <div class="floor">
+        <div class="moon" id="moon"></div>
+        <div class="daru" id="daru"><img id="dimg" src="daruma-gymbro.webp" alt="A cartoon daruma doll"></div>
+      </div>
+      <button class="main" id="cb"></button>
+    </div>
+    
+</div>
+<script src="voices.js"></script><script>/* ?plain: the 3D opening crashed twice on this phone, so go in without it */
+if(location.search!=='?plain')document.write('<script src="stone-model.js"><\/script><script src="scene.js"><\/script>')</script><script src="app.js"></script>
+</body></html>
