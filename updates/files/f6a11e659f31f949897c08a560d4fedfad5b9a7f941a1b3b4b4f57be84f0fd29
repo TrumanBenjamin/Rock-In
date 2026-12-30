@@ -1,0 +1,747 @@
+{
+const $=(q,e=document)=>e.querySelector(q),$$=(q,e=document)=>[...e.querySelectorAll(q)];
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- the phone underneath ----------
+   Everything the page needs from Android goes through here. In a plain browser it falls back to local storage, so the page can be tested there. */
+const PHONE=window.Native||{load:()=>localStorage.db||'',save:s=>{localStorage.db=s},buzz(){},insets:()=>'0,0',ready(){},backup(){},restore(){},pinWidget(){},canPin:()=>false};
+const TELL=(f,...a)=>typeof PHONE[f]==='function'?PHONE[f](...a):undefined;   /* for things an older install may not know */
+/* ---------- sound ---------- */
+let ac,bufs={};
+function audio(){
+  try{
+    ac??=new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state!=='running')ac.resume();
+    if(!bufs.wait)bufs.wait=Promise.all(Object.entries(VOICES).map(async([k,b])=>{
+      bufs[k]=await ac.decodeAudioData(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer)})).catch(()=>{});
+  }catch{}
+  return bufs.wait;
+}
+function thud(power=1){
+  PHONE.buzz(power);if(!ac)return;const t=ac.currentTime,g=ac.createGain(),o=ac.createOscillator();
+  o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.13);
+  g.gain.setValueAtTime(.95*power,t);g.gain.exponentialRampToValueAtTime(.001,t+.12+.22*power);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.4);
+  const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*.07,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**3;
+  const f=ac.createBiquadFilter(),h=ac.createGain();f.type='lowpass';f.frequency.value=1500;h.gain.value=.8*power;
+  n.buffer=b;n.connect(f).connect(h).connect(ac.destination);n.start(t);
+  
+}
+function chime(){
+  if(!ac)return;[523,784].forEach((f,i)=>{
+    const t=ac.currentTime+.12+i*.09,o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+.7);
+    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.75)});
+}
+let voice=null;
+function say(k='fixed'){
+  const b=bufs[k];if(!ac||!b)return;
+  try{voice?.stop()}catch{}   /* one voice at a time */
+  const s=voice=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start();
+}
+/* a line for checking anything off, the gym included: one shuffled deck, so all five are heard before any repeats, and never the same one twice in a row */
+const LINES=['amazing','congrats','honorable','look','mirror'];
+async function cheer(){
+  earn();
+  const k=deal(LINES,DB.heard??={});keepSoon();await audio();await wait(330);say(k);   /* just after the stamp lands */
+}
+/* ---------- the stone stamp ---------- */
+/* Ink: drops thrown out from the edges of the stone, with tails, strings of satellites and fine mist,
+   blurred together and cut hard so neighbours run into each other like wet ink. */
+function splat(c){
+  const N=720,Q=1200,x=c.getContext('2d',{willReadFrequently:true}),R=Math.random,E=N*.256,TAU=6.2832;
+  const blob=(px,py,r,a=0,l=1)=>{x.save();x.translate(px,py);x.rotate(a);x.scale(l,1);x.beginPath();const n=9,o=Array.from({length:n},()=>r*(.72+R()*.5));
+    for(let i=0;i<=n;i++){const p=o[i%n],q=o[(i+1)%n],t=i/n*TAU,u=(i+1)/n*TAU,X=Math.cos(t)*p,Y=Math.sin(t)*p,X2=Math.cos(u)*q,Y2=Math.sin(u)*q;i?x.quadraticCurveTo(X,Y,(X+X2)/2,(Y+Y2)/2):x.moveTo((X+X2)/2,(Y+Y2)/2)}x.fill();x.restore()};
+  const edge=()=>{const s=R()*4|0,t=(R()*2-1)*.96,p=[[t,-1],[1,t],[t,1],[-1,t]][s],b=[-1.571,0,1.571,3.1416][s];return[N/2+p[0]*E,N/2+p[1]*E,b+t*(s==0||s==3?1:-1)*(s%2?-.6:.6)*(s==0?1:s==1?-1:s==2?1:-1)+(R()-.5)*.7]};
+  c.width=c.height=Q;x.scale(Q/N,Q/N);x.fillStyle='#000';
+  for(let i=0;i<9;i++){          /* throws */
+    const[a,b,t]=edge(),big=3+R()**3*15,len=26+R()**1.6*120,C=Math.cos(t),S=Math.sin(t);
+    x.beginPath();x.moveTo(a-S*big*.5,b+C*big*.5);x.quadraticCurveTo(a+C*len*.45,b+S*len*.45,a+C*len*.62,b+S*len*.62);x.quadraticCurveTo(a+C*len*.45,b+S*len*.45,a+S*big*.5,b-C*big*.5);x.fill();
+    blob(a,b,big*.9,t,1.5);blob(a+C*len*.72,b+S*len*.72,big*.62,t,1.7+R());
+    for(let k=1,q=len*.9;k<5;k++,q+=7+R()*22)if(R()<.8)blob(a+C*q+(R()-.5)*7,b+S*q+(R()-.5)*7,Math.max(1.2,big*.42/k+R()*1.2),t,1.2+R()*.9);
+  }
+  for(let i=0;i<13;i++){const[a,b,t]=edge();blob(a,b,3+R()*R()*12,t,1.2+R()*1.6)}   /* ink squeezed out along the edge */
+  x.filter='blur(3.6px)';x.globalCompositeOperation='copy';x.drawImage(c,0,0,N,N);x.filter='none';x.globalCompositeOperation='source-over';
+  for(let i=0;i<120;i++){const[a,b,t]=edge(),q=4+R()**2.4*135;x.globalAlpha=1;blob(a+Math.cos(t)*q,b+Math.sin(t)*q,.6+R()**4*3.4,t,1+R()*1.6)}   /* mist */
+  const d=x.getImageData(0,0,Q,Q),p=d.data;
+  for(let i=3;i<p.length;i+=4){const v=p[i];if(v){const n=i>>2,X=n%Q,Y=n/Q|0,k=(.74+.26*Math.min(1,Math.max(0,(v-120)/130))**2)*(1+.07*Math.sin(X*.041+Math.sin(Y*.023)*2)+.05*Math.sin(Y*.067+X*.019));p[i-3]=211*k;p[i-2]=38*k;p[i-1]=26*k;p[i]=Math.max(0,Math.min(255,(v-86)*5))}}
+  x.putImageData(d,0,0);
+}
+function scene(host){host.innerHTML='<div class="scene"><div class="world"><div class="block"></div></div></div>';return host.firstChild}
+const KEY=[[82.13,53.86],[83.27,53.86],[84.21,54.09],[85.83,54.98],[86.65,55.66],[87.34,56.47],[87.78,57.3],[88.16,58.62],[88.27,59.66],[87.75,62.58],[87.49,63.22],[86.91,64.04],[85.37,65.63],[85.2,66.15],[85.4,68.93],[85.8,70.63],[85.85,72.33],[86.72,77.73],[86.92,80.83],[87.34,82.83],[87.36,83.45],[87.07,83.86],[86.47,84.03],[85.75,84.09],[82.85,84.04],[81.66,84.12],[79.85,84.21],[77.74,84.09],[77.33,83.98],[77.11,83.6],[77.56,81.72],[77.61,80.95],[77.54,78.94],[78.1,76.13],[78.33,73.64],[78.32,72.42],[78.75,70.73],[78.91,68.73],[79.56,66.14],[79.32,65.78],[78.46,65.12],[77.6,64.31],[76.97,63.53],[76.67,63.0],[76.13,61.48],[75.91,59.45],[76.06,58.02],[76.51,56.8],[76.76,56.27],[77.4,55.49],[77.99,55.07],[79.61,54.34]],KX=82.1,KY=60.2,KR=5.7;   /* the outline of the keyhole as it is really cut in the seal, on a 200 grid */
+let opening=true;const home=$('#home'),view=$('#view');
+const Stage=window.Stage||{ready:Promise.resolve(false)};Stage.ready.then(ok=>{if(ok)Stage.keyhole(KEY,KX,KY)});
+
+/* ---------- what is saved ----------
+   One record holds everything, by calendar day. The widget reads the same file.
+   A day runs from midnight to midnight. */
+const today_=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const DAY=today_(),NOW=iso(DAY),TODAY=(DAY.getDay()+6)%7,ago=n=>{const d=new Date(DAY);d.setDate(d.getDate()-n);return d};
+const at=day=>{const[y,m,d]=day.split('-');return new Date(y,m-1,d)},long=day=>at(day).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+const blank=()=>({v:1,app:'rock-in',start:NOW,last:'',goal:4,time:'18:00',gym:{},sets:{},log:{phone:{},habit:{},line:{}},draft:null,seen:{},goals:[],goalDraft:''});
+let DB=blank();
+try{const o=JSON.parse(PHONE.load()||'null');if(o)DB={...DB,...o,log:{...DB.log,...o.log}}}catch(e){console.error(e)}
+/* a journal entry typed but never saved still belongs to its day */
+if(DB.draft&&DB.draft.day!==NOW){const{day,text}=DB.draft;if(text.trim())DB.log.line[day]={...DB.log.line[day],done:1,note:text.trim()};DB.draft=null}
+const LOG=DB.log,GOAL=DB.goal,WEEK=[0,1,2,3,4,5,6].map(i=>iso(ago(TODAY-i)));
+const S={sets:Object.values(DB.sets).reduce((a,b)=>a+b,0),today:DB.sets[NOW]||0,gym:WEEK.map(d=>DB.gym[d]||0)};
+let wrote='',due=0;
+function flush(){
+  clearTimeout(due);due=0;
+  if(S.gym[TODAY])DB.gym[NOW]=S.gym[TODAY];else delete DB.gym[NOW];
+  if(S.today)DB.sets[NOW]=S.today;else delete DB.sets[NOW];
+  const s=JSON.stringify(DB);if(s!==wrote){wrote=s;PHONE.save(s)}
+}
+let tend=()=>{};   /* the cookie looks at what is checked off after every change */
+const keepSoon=()=>{tend();due||=setTimeout(flush,120)};
+
+/* ---------- home ---------- */
+const seal=c=>`<i class="seal s-${c}"></i>`;
+const rows=[['phone','Phone outside my room'],['habit','Phone habits']],NAME={...Object.fromEntries(rows),line:'Journal'};
+const entry_=(k,day)=>LOG[k][day]??={done:0,note:''};
+const mark=v=>v?seal(v==='r'?'rest':'rock'):'';
+function set(cell,v){
+  if(cell.v===v)return;const old=cell.querySelector('.seal:not(.off)');cell.v=v;cell.classList.toggle('on',!!v);
+  if(old){if(calm()||v)old.remove();else{old.classList.add('off');old.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.92)'}],{duration:240,easing:'ease-out',fill:'both'}).finished.then(()=>old.remove())}}
+  if(v)cell.insertAdjacentHTML('beforeend',mark(v));
+}
+let shown='phone';
+/* a month counts from the day you started, not from days before you had the app */
+const began=()=>[DB.start,...Object.entries(LOG[shown]).filter(([,o])=>o.done||o.note||o.miss).map(([k])=>k)].sort()[0];
+const tally=ym=>{const d=Object.entries(LOG[shown]).filter(([k])=>k.startsWith(ym)&&k<=NOW),b=began();if(b.slice(0,7)>ym)return'';
+  const end=ym===NOW.slice(0,7)?DAY.getDate():new Date(ym.slice(0,4),+ym.slice(5),0).getDate(),n=end-(b.startsWith(ym)?+b.slice(8)-1:0);return`${d.filter(([,o])=>o.done).length} of ${n} ${n>1?'days':'day'}`};
+/* a shuffled deck: everything comes up once before any repeats, and never the same one twice in a row. d is where the deck is kept. */
+function deal(all,d){
+  let left=(d.left||[]).filter(k=>all.includes(k));
+  if(!left.length){left=all.slice();for(let i=left.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[left[i],left[j]]=[left[j],left[i]]}if(left.length>1&&left[0]===d.last)left.push(left.shift())}
+  d.last=left.shift();d.left=left;return d.last;
+}
+/* what the daily cookie says. A gold one has its own, see RARE. */
+const FORTUNES=[
+  "Wake up tomorrow and you'll be awake.",
+  'Every journey ends where it stops.',
+  'The heaviest weight is the one that weighs the most.',
+  "Today is the youngest you'll be all day.",
+  "If you finish, you'll be done.",
+  'A closed door is not open.',
+  'Tomorrow is just today, but later.',
+  "Believe in yourself, because you're you.",
+  "You're closer than you were when you were farther away.",
+  'Muscles grow when they get bigger.',
+  'The man who eats lunch has had lunch.',
+  'Before you were strong, you were less strong.',
+  'Sleep is easier with your eyes closed.',
+];
+function draw(){
+  const t=S.gym[TODAY],done=S.gym.filter(v=>v===1).length;
+  $$('[data-n]').forEach(e=>e.textContent={week:done,goal:GOAL,sets:S.sets,today:S.today}[e.dataset.n]);
+  $('#weekday').textContent=DAY.toLocaleDateString('en-US',{weekday:'long'});
+  if(!$('#week').firstChild)$('#week').innerHTML=S.gym.map((v,i)=>i===TODAY?`<div style="--i:${i}"><button class="cell now" data-stamp="gym" aria-label="Gym today"></button>Today</div>`
+    :`<div style="--i:${i}" class="${i>TODAY?'ahead':''}"><div class="cell" role="img" aria-label="${v==='r'?'Rested':v?'Trained':i>TODAY?'Coming up':'No stamp'}"></div>${'Mon Tue Wed Thu Fri Sat Sun'.split(' ')[i]}</div>`).join('');
+  $$('#week .cell').forEach((e,i)=>set(e,S.gym[i]));$('#week button').setAttribute('aria-pressed',t===1);
+  for(const[id,on,name]of[['#showed',t===1,'Rocked in'],['#rest',t==='r','Rest day']]){$(id).classList.toggle('done',on);$(id).textContent=on?'Undo':name;$(id).setAttribute('aria-label',on?`Undo ${name.toLowerCase()}`:name)}
+  const spent=t!=='r'&&S.gym.filter(v=>v==='r').length>=7-GOAL;$('#rest').disabled=spent;if(spent){$('#rest').textContent='No rests left';$('#rest').setAttribute('aria-label','No rest days left this week')}
+  /* hitting the goal turns the whole week gold, one stamp after another. It waits for the new stamp to land first. */
+  const gold=done>=GOAL;$('#view').classList.toggle('gilded',gold);const boxes=[$('#week')];boxes[0].offsetWidth;boxes.forEach(e=>e.classList.toggle('gold-week',gold));
+  if(!$('#rows').firstChild)$('#rows').innerHTML=rows.map(([k,n])=>`<div class="row" data-k="${k}"><button class="hname">${n}</button>${[4,3,2,1,0].map(a=>`<button class="cell${a?'':' now'}" data-day="${iso(ago(a))}"></button>`).join('')}</div>`).join('');
+  $$('[data-k] [data-day]').forEach(e=>{const k=e.closest('[data-k]').dataset.k,o=LOG[k][e.dataset.day];if(e.closest('#rows'))set(e,o?.done?1:0);else e.classList.toggle('on',!!o?.done);e.classList.toggle('noted',k!=='line'&&!!o?.note);e.classList.toggle('miss',!!o?.miss&&!o.done);
+    e.setAttribute('aria-label',`${NAME[k]}, ${long(e.dataset.day)}, ${o?.done?'done':o?.miss?'missed':'not recorded'}${o?.note?', has a note':''}`)});
+  $$('[data-count]').forEach(e=>e.textContent=tally(e.dataset.count));
+  noteRow();keepSoon();
+}
+const drop=e=>calm()||e?.animate([{transform:'scale(2.6)',opacity:0},{transform:'scale(.94)',opacity:1,offset:.7},{transform:'scale(1)',opacity:1}],{duration:230,easing:'ease-in'});
+function stamp(k){
+  audio();const v=k==='rest'?'r':1;S.gym[TODAY]=S.gym[TODAY]!==v?v:0;draw();
+  if(S.gym[TODAY]){$$('.cell[data-stamp=gym] .seal:not(.off)').forEach(drop);setTimeout(thud,150);if(k!=='rest')cheer()}
+}
+function log(k,day,done){
+  audio();const o=entry_(k,day),fresh=done&&!o.done;o.done=done?1:0;draw();
+  if(fresh){$$(`[data-k=${k}] [data-day="${day}"]`).forEach(e=>drop(e.querySelector('.seal:not(.off)')||e.querySelector('b')));setTimeout(thud,150);cheer()}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-stamp]');if(b)return stamp(b.dataset.stamp);
+  /* any day, today's red box included, opens its card. The mark is recorded once, there, along with the note. */
+  const d=e.target.closest('[data-day]'),n=e.target.closest('.hname'),k=e.target.closest('[data-k]')?.dataset.k;
+  if(n)return habit(k);
+  if(d)day(k,d.dataset.day)
+});
+
+/* rolling counter: taps move the target at once, the numbers chase it */
+const track=$('#track'),nums=Array.from({length:7},()=>track.appendChild(document.createElement('b')));
+let pos=S.sets,tick=0,then=0;
+/* long totals are drawn a little smaller, and the gap follows the real width of the numbers, so it stays tight without touching */
+const FIT=[1,1,1,.92,.76,.62],fit=n=>FIT[Math.min(5,String(Math.max(0,n)).length)],pen=document.createElement('canvas').getContext('2d'),wide={};
+const half=n=>{n=Math.max(0,n);return(wide[n]??=(pen.font='72px "Dela Gothic One"',pen.measureText(n).width/2))*fit(n)};
+const space=n=>Math.max(80,half(n)+.36*Math.max(half(n-1),half(n+1))+26);
+const gap=()=>{const n=Math.floor(pos),f=pos-n;return space(n)*(1-f)+space(n+1)*f};
+function lay(){
+  const g=gap(),n0=Math.floor(pos),f0=pos-n0,room_=track.offsetWidth/2;
+  /* The side numbers fade out toward their outside edges. Each side follows its own number's width, blended from one stop to the next, so the fade never jumps when a number lands. */
+  for(const[side,k]of[['l',-1],['r',1]]){
+    const h=.36*(half(n0+k)*(1-f0)+half(n0+1+k)*f0),edge=Math.min(room_,g+h);
+    track.style.setProperty('--i'+side,Math.min(g-h,edge-20).toFixed(1)+'px');track.style.setProperty('--o'+side,edge.toFixed(1)+'px');
+  }
+  const base=Math.round(pos)-3;
+  nums.forEach((_,i)=>{const n=base+i,e=nums[((n%7)+7)%7],d=n-pos,a=Math.abs(d),k=Math.min(a,1);
+    if(e.n!==n){e.n=n;e.textContent=n<0?'':n}
+    e.style.transform=`translate(-50%,-50%) translateX(${(d*g).toFixed(1)}px) scale(${((1-.64*k)*fit(n)).toFixed(3)})`;
+    e.style.opacity=a>=1.6?0:a<=1?1-.25*k:.75*(1.6-a)/.6});
+}
+function chase(t){
+  const dt=Math.min((t-then)/1000,.04);then=t;const d=S.sets-pos;
+  if(Math.abs(d)<.004||calm()){pos=S.sets;lay();tick=0;return}
+  pos+=d*(1-Math.exp(-17*dt));lay();tick=requestAnimationFrame(chase);
+}
+function roll(){if(!tick){then=performance.now();tick=requestAnimationFrame(chase)}}
+function bump(n){
+  if(S.today+n<0)return;audio();S.sets+=n;S.today+=n;draw();if(!drag?.on)roll();thud(n>0?.4:.2);
+}
+/* A press only becomes a swipe after 10px sideways. Until then it is a tap, and up or down still scrolls the page. */
+let drag=null,swiped=0;const reel=$('#roll');
+const clicked=n=>e=>{if(e.detail&&performance.now()-swiped<600)return;bump(n)};
+$('#more').onclick=clicked(1);$('#less').onclick=clicked(-1);
+reel.onpointerdown=e=>{if(e.isPrimary&&!e.button)drag={id:e.pointerId,x:e.clientX,x0:e.clientX,y:e.clientY,on:false,tap:e.target.closest('#more,#less'),v:0,lx:e.clientX,lt:e.timeStamp}};
+reel.onpointermove=e=>{
+  const d=drag;if(!d||e.pointerId!==d.id)return;
+  if(!d.on){
+    const dx=Math.abs(e.clientX-d.x);if(dx<10||dx<Math.abs(e.clientY-d.y))return;
+    d.on=true;d.x=e.clientX;d.from=pos;d.gap=gap();cancelAnimationFrame(tick);tick=0;reel.setPointerCapture(d.id);
+  }
+  const dt=Math.max(1,e.timeStamp-d.lt);d.v=.6*d.v+.4*(d.lx-e.clientX)/dt;d.lx=e.clientX;d.lt=e.timeStamp;
+  /* the reel follows the finger, but only ever as far as the next number */
+  const room=S.today>0?1:.22,far=(d.x-e.clientX)/d.gap;
+  pos=Math.max(Math.min(d.from,S.sets-room),Math.min(Math.max(d.from,S.sets+1),d.from+far));lay();
+};
+reel.onpointerup=reel.onpointercancel=e=>{
+  const d=drag;drag=null;if(!d)return;
+  /* taps count as the finger lifts: browsers swallow the click of a tap that comes right after a flick */
+  if(!d.on){if(d.tap&&e.type==='pointerup'){swiped=performance.now();bump(d.tap.id==='more'?1:-1)}return}
+  swiped=performance.now();
+  const went=d.x0-e.clientX,back=d.v*went<0&&Math.abs(d.v)>.2;   /* pulling back before letting go cancels it */
+  if(e.type==='pointerup'&&Math.abs(went)>20&&!back)bump(Math.sign(went));   /* one swipe, one set, however long or fast */
+  roll();
+};
+document.fonts?.load('72px "Dela Gothic One"').then(()=>{for(const n in wide)delete wide[n];lay()});lay();
+/* journal: always one row here. Tapping it opens the full page. */
+const page=$('#page'),entry=$('#entry');let text=DB.draft?.text??LOG.line[NOW]?.note??'';
+const isSaved=()=>!!text.trim()&&text.trim()===LOG.line[NOW]?.note;
+const saved=y=>{$('#psave').textContent=y?'Saved':'Save'};
+function noteRow(){
+  const was=LOG.line[NOW]?.note||'',same=text.trim()===was,l=$('#nline');
+  l.textContent=!same?was?'Changes not saved yet':text.trim().split('\n')[0]:was?'Journal entry recorded':'';
+  $('#nact').textContent=!same?'Finish':was?'Edit':'Write';
+}
+const show=el=>{el.hidden=false;if(!calm())el.animate([{opacity:0,transform:'translateY(28px)'},{opacity:1,transform:'none'}],{duration:300,easing:'cubic-bezier(.2,.7,.2,1)'})};
+const hide=async el=>{if(!calm())await el.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(28px)'}],{duration:220,easing:'ease-in',fill:'forwards'}).finished;el.hidden=true;el.getAnimations().forEach(a=>a.cancel())};
+const typed=()=>text,keep=()=>{const o=entry_('line',pday);o.note=entry.value.trim();o.done=o.note?1:0;draw()};
+const draft=()=>{DB.draft=text.trim()===(LOG.line[NOW]?.note||'')?null:{day:NOW,text};noteRow();keepSoon()};
+let pday=NOW;
+function open(d=NOW){
+  if(!page.hidden)return;
+  pday=d;const text=d===NOW?typed():LOG.line[d]?.note||'';$('#pdate').textContent=long(d);$('#psave').textContent=d===NOW&&isSaved()?'Saved':'Save';
+  show(page);entry.value=text;rule();
+  /* an old entry opens for reading, from the top and without the keyboard */
+  if(d!==NOW&&text){entry.scrollTop=0;$('#shut').focus({preventScroll:true})}else{entry.focus({preventScroll:true});entry.setSelectionRange(text.length,text.length);entry.scrollTop=entry.scrollHeight}
+}
+async function shut(){
+  if(page.hidden)return;entry.blur();if(pday!==NOW)keep();await hide(page);
+}
+/* The lines sit just under the letters. Phones can scale text, so the real line height and baseline are measured, never assumed. */
+function rule(){
+  const t=document.createElement('p');t.className='probe';t.innerHTML='x<i></i>'+'<br>x'.repeat(9);entry.after(t);entry.style.lineHeight=t.style.lineHeight='';
+  const z=t.getBoundingClientRect().height/10/27,r=devicePixelRatio||1,lh=Math.round(27*r)/r;
+  t.style.lineHeight=entry.style.lineHeight=lh/z+'px';
+  const real=t.getBoundingClientRect().height/10,base=t.querySelector('i').getBoundingClientRect().bottom-t.getBoundingClientRect().top;t.remove();
+  entry.style.setProperty('--lh',real+'px');entry.style.setProperty('--at',Math.round((base+4)*r)/r+'px');
+}
+document.fonts?.ready.then(()=>{if(!page.hidden)rule()});addEventListener('resize',()=>{if(!page.hidden)rule()});
+/* ---------- looking back: tap a habit's name for its calendar ---------- */
+const look=$('#look'),card=$('#day'),note=$('#dnote');let open_=null;
+function habit(k){
+  shown=k;look.dataset.k=k;$('#lname').textContent=NAME[k];let html='';
+  const b=at(began()),count=Math.max(2,(DAY.getFullYear()-b.getFullYear())*12+DAY.getMonth()-b.getMonth()+1);
+  for(let m=0;m<count;m++){
+    const f=new Date(DAY.getFullYear(),DAY.getMonth()-m,1),y=f.getFullYear(),mo=f.getMonth(),ym=iso(f).slice(0,7),len=new Date(y,mo+1,0).getDate();
+    html+=`<section><div class="mh"><h4>${f.toLocaleDateString('en-US',y===DAY.getFullYear()?{month:'long'}:{month:'long',year:'numeric'})}</h4><span data-count="${ym}"></span></div><div class="grid">`;
+    for(let d=1;d<=len;d++){const i=iso(new Date(y,mo,d)),pad=d===1?` style="grid-column:${(f.getDay()+6)%7+1}"`:'';html+=i>NOW?`<span class="d"${pad}>${d}</span>`:`<button class="d${i===NOW?' tod':''}" data-day="${i}"${pad}><b>${d}</b></button>`}
+    html+='</div></section>'}
+  $('#months').innerHTML=html;$('#months').scrollTop=0;draw();show(look);$('#lshut').focus({preventScroll:true});
+}
+$('#lshut').onclick=()=>hide(look);
+/* ---------- one day: a short note, and whether you did it ---------- */
+function day(k,d){
+  if(k==='line')return open(d);
+  open_={k,d};$('#dname').textContent=NAME[k];$('#ddate').textContent=long(d);note.value=LOG[k][d]?.note||'';note.placeholder='Anything worth remembering?';
+  /* once a day is recorded its choice stays picked, so changing the note never means recording it again */
+  const o=LOG[k][d];$('#dyes').setAttribute('aria-pressed',!!o?.done);$('#dno').setAttribute('aria-pressed',!!o?.miss&&!o.done);$('#dshut').textContent='Close';
+  card.hidden=false;size();
+  if(!calm()){card.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});card.firstElementChild.animate([{transform:'translateY(18px) scale(.97)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.7,.2,1)'})}
+  $('#dshut').focus({preventScroll:true});
+}
+async function dayDone(done){
+  if(!open_)return;const{k,d}=open_;open_=null;note.blur();const o=entry_(k,d);o.note=note.value.trim();if(done!==undefined)o.miss=!done;
+  if(!calm())await card.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-in',fill:'forwards'}).finished;
+  card.hidden=true;card.getAnimations().forEach(a=>a.cancel());done===undefined||!!LOG[k][d].done===!!done?draw():log(k,d,done);
+}
+const size=()=>{note.style.height='auto';note.style.height=Math.min(note.scrollHeight,150)+'px'};
+note.oninput=()=>{size();$('#dshut').textContent=open_&&note.value.trim()!==(LOG[open_.k][open_.d]?.note||'')?'Save note':'Close'};$('#dyes').onclick=()=>dayDone(1);$('#dno').onclick=()=>dayDone(0);$('#dshut').onclick=()=>dayDone();
+card.onclick=e=>{if(e.target===card)dayDone()};
+home.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!card.hidden)dayDone();else if(!gcard.hidden)goalShut();else if(!look.hidden)hide(look)}});
+$('#note').onclick=()=>open();$('#past').onclick=()=>habit('line');draw();
+entry.oninput=()=>{if(pday===NOW){text=entry.value;saved(isSaved());draft()}};saved(isSaved());
+page.onkeydown=e=>{if(e.key==='Escape')shut()};
+$('#shut').onclick=shut;
+async function save(){
+  if(!page.hidden&&pday!==NOW){const d=pday,fresh=!LOG.line[d]?.done&&entry.value.trim();audio();await shut();if(fresh){$$(`[data-k=line] [data-day="${d}"]`).forEach(e=>drop(e.querySelector('.seal:not(.off)')||e.querySelector('b')));thud()}return}
+  if(!text.trim()&&!LOG.line[NOW]?.note)return entry.focus();
+  if(!text.trim()){delete LOG.line[NOW];DB.draft=null;draw();saved(false);return shut()}   /* emptied and saved: the entry is gone */
+  saved(true);entry_('line',NOW).note=text.trim();DB.draft=null;noteRow();await shut();log('line',NOW,1)}
+$('#psave').onclick=save;
+/* ---------- goals: keep adding, stamp them off ---------- */
+const GOALS=DB.goals,gin=$('#gin'),fold=$('#gfold'),gcard=$('#gcard'),gtext=$('#gtext'),short=d=>at(d).toLocaleDateString('en-US',{month:'short',day:'numeric',...(d.slice(0,4)!==NOW.slice(0,4)?{year:'numeric'}:{})});
+const label=(li,g)=>{li.querySelector('.gt').textContent=g.text;li.querySelector('small').textContent=g.done?'Done '+short(g.done):'';const c=li.querySelector('.cell');c.setAttribute('aria-pressed',!!g.done);c.setAttribute('aria-label',(g.done?'Undo: ':'Done: ')+g.text)};
+function goal(g){
+  const li=document.createElement('li');li.innerHTML='<div><button type="button" class="gname"><span class="gt"></span><small></small></button><button type="button" class="cell"></button></div>';
+  li.querySelector('.gname').onclick=()=>goalOpen(g,li);li.querySelector('.cell').onclick=()=>tick_(g,li);set(li.querySelector('.cell'),g.done?1:0);label(li,g);return li;
+}
+/* rows open and close at their real height, so nothing below them jumps */
+const slide=(li,open)=>calm()?Promise.resolve():li.animate([{height:'0px',opacity:0},{height:li.offsetHeight+'px',opacity:1}],{duration:300,easing:'cubic-bezier(.3,0,.1,1)',direction:open?'normal':'reverse',fill:open?'none':'forwards'}).finished;
+const doneLabel=()=>{const n=GOALS.filter(g=>g.done).length,m=$('#gmore');m.hidden=!n;m.firstChild.textContent=`${n} done`;if(!n)foldTo(false)};
+function foldTo(o){fold.classList.toggle('on',o);fold.inert=!o;$('#gmore').setAttribute('aria-expanded',o)}
+$('#gmore').onclick=()=>foldTo(!fold.classList.contains('on'));
+async function tick_(g,li){
+  audio();g.done=g.done?'':NOW;const c=li.querySelector('.cell');set(c,g.done?1:0);label(li,g);keepSoon();
+  if(g.done){drop(c.querySelector('.seal:not(.off)'));setTimeout(thud,150);cheer()}
+  /* the stamp gets a moment to be looked at. Tapping again in that time simply takes it back. */
+  clearTimeout(li.wait);if(li.leaving)return;
+  li.wait=setTimeout(async()=>{
+    const up_=li.parentNode.id==='gdone';if(up_===!!g.done||!li.isConnected)return;
+    li.leaving=true;li.inert=true;await slide(li,false);li.remove();const n=goal(g);
+    if(g.done)$('#gdone').prepend(n);else $('#gopen').append(n);doneLabel();if(!g.done||fold.classList.contains('on'))slide(n,true);
+  },g.done?1100:350);
+}
+$('#gform').onsubmit=e=>{
+  e.preventDefault();const t=gin.value.trim();if(!t)return gin.focus();
+  const g={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),text:t,added:NOW,done:''};GOALS.push(g);gin.value='';DB.goalDraft='';flush();
+  const li=goal(g);$('#gopen').append(li);slide(li,true).then(()=>{if(document.activeElement===gin)gin.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'})});PHONE.buzz(.2);
+};
+gin.oninput=()=>{DB.goalDraft=gin.value;keepSoon()};gin.value=DB.goalDraft||'';
+addEventListener('resize',()=>{if(document.activeElement===gin)gin.scrollIntoView({block:'center'})});   /* keep it above the keyboard */
+let goal_=null;const gsize=()=>{gtext.style.height='auto';gtext.style.height=Math.min(gtext.scrollHeight,200)+'px'};
+function goalOpen(g,li){
+  if(goal_||li.leaving)return;goal_={g,li};gtext.value=g.text;$('#gwhen').textContent=g.done?`Done ${long(g.done)}`:`Added ${long(g.added)}`;$('#gdel').textContent='Delete';gcard.hidden=false;gsize();
+  if(!calm()){gcard.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});gcard.firstElementChild.animate([{transform:'translateY(18px) scale(.97)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.7,.2,1)'})}
+  $('#gshut').focus({preventScroll:true});
+}
+const goalKeep=()=>{const t=gtext.value.trim();if(goal_&&t){goal_.g.text=t;label(goal_.li,goal_.g);keepSoon()}};
+async function goalShut(){
+  if(!goal_)return;goalKeep();goal_=null;gtext.blur();
+  if(!calm())await gcard.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-in',fill:'forwards'}).finished;gcard.hidden=true;gcard.getAnimations().forEach(a=>a.cancel());
+}
+gtext.oninput=gsize;$('#gsave').onclick=$('#gshut').onclick=goalShut;gcard.onclick=e=>{if(e.target===gcard)goalShut()};
+/* deleting asks once, on the button itself */
+$('#gdel').onclick=async()=>{
+  if(!goal_)return;if($('#gdel').textContent==='Delete'){$('#gdel').textContent='Tap to delete';return}
+  const{g,li}=goal_;GOALS.splice(GOALS.indexOf(g),1);clearTimeout(li.wait);li.leaving=true;flush();gtext.value='';await goalShut();await slide(li,false);li.remove();doneLabel();
+};
+GOALS.filter(g=>!g.done).forEach(g=>$('#gopen').append(goal(g)));GOALS.filter(g=>g.done).sort((a,b)=>a.done<b.done?1:a.done>b.done?-1:0).forEach(g=>$('#gdone').append(goal(g)));doneLabel();
+/* ---------- opening the app ----------
+   the stone waits, stamps, the mark turns to face you, and then you go in through the keyhole in its O */
+const clamp=v=>Math.max(0,Math.min(1,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)},mix=(a,b,t)=>a+(b-a)*t;
+const bezier=(a,b,c,d)=>v=>{v=clamp(v);if(!v||v===1)return v;let l=0,h=1,t=v;for(let i=0;i<24;i++){t=(l+h)/2;const x=3*a*t*(1-t)**2+3*c*t*t*(1-t)+t**3;x<v?l=t:h=t}return 3*b*t*(1-t)**2+3*d*t*t*(1-t)+t**3};
+const plunge=bezier(.7,0,1,.6),rise=bezier(.42,0,1,1),swing=bezier(.5,0,.1,1),glide=bezier(.5,.03,.6,1),stride=bezier(.4,0,.15,1),roll_=v=>{v=clamp(v);const u=1-v;return v*v*v*(20*u*u*u+15*v*u*u+6*v*v*u+v*v*v)};   /* stride: off quickly, then a long gentle stop */
+/* ---------- the opening ----------
+   One clock drives all of it: the light, the walk to the desk, the stamp, the paper turning to face you and the way through the keyhole.
+   Every move is a function of the same time and eases out of the one before it, so there is nothing to line up and nothing that can jump. */
+const LIGHT=1150,OFF=330,WALK=1450,LIFT=840,FALL=LIFT+260,HIT=FALL+190,AWAY=HIT+130,TURN=HIT+250,FACE=TURN+730,GO=FACE+500,LEAD=200,ZOOM=620,END=GO+LEAD+ZOOM,BACK=.78;
+function opening_(s,el){
+  const v=Stage.view,{W,H,U}=v,dark=document.createElement('div'),warm=document.createElement('div');dark.className='in-dark';warm.className='in-warm';el.append(warm,dark);
+  const mid=H/2-v.oy-v.py,big=Math.min(W*.74,330)/U,[lx,ly]=Stage.lamp(BACK),far=Math.hypot(Math.max(lx,W-lx),Math.max(ly,H-ly))*1.75;
+  let hit=false,spoke=false,went=false,far1=1;
+  const frame=t=>{
+    /* the lantern, and the walk */
+    const back=BACK*(1-stride((t-OFF)/WALK)),l=clamp(t/LIGHT);
+    if(l<1){const[x,y]=Stage.lamp(back);for(const e of[dark,warm]){e.style.setProperty('--x',x+'px');e.style.setProperty('--y',y+'px')}
+      dark.style.setProperty('--r',mix(W*.12,far,glide(l))+'px');dark.style.opacity=1-smooth((l-.45)/.55);warm.style.opacity=smooth(l/.3)*(1-smooth((l-.4)/.6));el.style.opacity=smooth(t/260)}
+    else if(dark.isConnected){dark.remove();warm.remove();el.style.opacity=1;s.style.background='none'}   /* from here the picture itself covers the page, which waits right behind it */
+    /* the stamp */
+    const z=t<LIFT?.5:t<FALL?mix(.5,.72,smooth((t-LIFT)/(FALL-LIFT))):t<HIT?.72*(1-plunge((t-FALL)/(HIT-FALL))):t<AWAY?0:6.5*rise((t-AWAY)/275);
+    if(t>=HIT&&!hit){hit=true;thud()}
+    /* the paper turns to face you and never quite stops: a slow, steady drift carries it until the keyhole takes over */
+    const e=roll_((t-TURN)/(FACE-TURN)),far_=Math.max(0,t-TURN),k=mix(1,big,e)*Math.exp(.000034*(far_<600?far_*far_/1200:far_-300));
+    if(t>=FACE-60&&!spoke){spoke=true;say()}
+    const q=k*U/200,ox=(KX-100)*q,oy=(KY-100)*q;let n=1,fade=1,key=null;
+    if(t>=GO){
+      /* The page is a finished layer that only grows. The picture in front opens a keyhole in itself, so nothing is redrawn on the way through. */
+      const p=clamp((t-GO-LEAD+170)/(ZOOM+170)),x=W/2+ox,y=H/2+oy;
+      if(!went){went=true;thud(.25);view.style.transformOrigin=`${x}px ${y}px`;far1=Math.max(...[[0,0],[W,0],[0,H],[W,H]].map(([a,b])=>Math.hypot(a-x,b-y)))/(KR*q)*1.08}
+      n=Math.exp(Math.log(far1)*p**1.95);fade=clamp(1.5-Math.log(n)/2.4);key=[x,y,q*n];
+      view.style.transform=`scale(${.5+.5*swing((t-GO-LEAD+60)/(ZOOM+220))})`;
+    }
+    Stage.draw({back,z,stone:z<6.4,hit:hit?clamp((t-HIT)/170):0,turn:e,size:k*n,x:ox*(1-n),y:mix(0,mid,e)+oy*(1-n),dim:1-.42*e,open:t>=GO?smooth((t-GO)/300):0,veil:1-fade,key});
+  };
+  return new Promise(ok=>{let t0;const f=now=>{if(!el.isConnected||el.stop)return ok();t0??=now;const t=now-t0;frame(Math.min(t,END+170));if(t<END+170)requestAnimationFrame(f);else{
+view.style.transform='';ok()}};requestAnimationFrame(f)});
+}
+
+/* ---------- opening ---------- */
+const atHome=()=>!opening&&crack.hidden&&!cracking&&page.hidden&&look.hidden&&card.hidden&&gcard.hidden&&ask.hidden&&$('#back').hidden;
+async function openApp(){
+  opening=true;const s=$('#splash');s.hidden=false;view.scrollTop=0;DB.last=NOW;keepSoon();
+  const el=scene(s);el.style.opacity=0;let skip;const tapped=new Promise(ok=>skip=ok);s.onclick=()=>skip(true);   /* in a hurry: tap anywhere to go straight in */
+  const ok=await Promise.race([Promise.all([Stage.ready,audio(),document.fonts.ready]).then(a=>a[0]),wait(6000)]);let done=true;
+  if(ok){
+    Stage.attach(el);const c=document.createElement('canvas');splat(c);Stage.ink(c);
+    if(calm()){const v=Stage.view;Stage.draw({stone:false,hit:1,turn:1,size:Math.min(v.W*.74,330)/v.U,y:v.H/2-v.oy-v.py,dim:.58});el.style.opacity=1;thud();say();await Promise.race([wait(1500),tapped])}
+    else{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);done=await Promise.race([opening_(s,el),tapped])}
+  }
+  else{thud();say();await wait(500)}
+  s.onclick=null;
+  if(done===true){
+    el.stop=true;if(view.style.transform&&!calm())view.animate([{transform:view.style.transform},{transform:'scale(1)'}],{duration:320,easing:'ease-in-out'});view.style.transform='';
+    await s.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out',fill:'both'}).finished;s.getAnimations().forEach(a=>a.cancel())}
+  s.hidden=true;opening=false;TELL('healthy');news();
+  /* the 3D scene is only needed once, so give its memory back when nothing is moving */
+  setTimeout(()=>{const g=el.querySelector('canvas');s.innerHTML='';g?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()},900);
+}
+
+/* ---------- comeback mode: only after three or more days away ---------- */
+const COUNT='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' '),
+  words=n=>n<=20?COUNT[n]:n<28?'twenty-'+COUNT[n-20]:String(n),Cap=s=>s[0].toUpperCase()+s.slice(1);
+function lines(n){
+  const w=words(n),W=Cap(w),mo=Math.round(n/30),gone=n<45?'a month':words(mo)+' months';
+  if(n<7)return[[`${W} days away.`,'That was a long weekend. Nothing got reset.'],['The dumbbells asked about you.',`I said you were busy. ${W} days, nothing lost.`]];
+  if(n<28)return[[`${W} days. He fell over.`,'Nothing got reset. Your sets are all still here.'],['Your gym bag filed a report.',`Missing ${w} days. Last seen on the couch.`],[`${W} days off. Bold.`,'Every set you ever did still counts.']];
+  return[[`${Cap(gone)}. Look at you.`,'You have quit apps like this before. You also came back.'],['Well, well, well.',`${Cap(gone)} gone and you still tapped the icon. That is the hard part.`]];
+}
+
+const EYES=[.337,.651].map(x=>`<i class="eye" style="left:${x*100}%;top:37.800%;width:7.500%"></i>`).join('');
+let awake=false,busy=false;const D=$('#daru'),DOWN='translateX(30px) rotate(-96deg)';
+function down(n){
+  const l=lines(n),g=n<7?3:n<28?9:31,i=DB.seen[g]=((DB.seen[g]??-1)+1)%l.length;
+  $('#ct').textContent=l[i][0];$('#cs').textContent=l[i][1];$('#cb').textContent='Wake him up';$('#back').hidden=false;
+  if(!calm())D.animate([{transform:DOWN},{transform:'translateX(27px) rotate(-91deg)'},{transform:DOWN}],{duration:2600,iterations:Infinity,easing:'ease-in-out'});
+}
+async function up(){
+  busy=true;await audio();D.getAnimations().forEach(a=>a.cancel());
+  $('#cb').disabled=true;
+  if(!calm()){
+    const seq=[-96,27,-18,11,-6,3,0],off=[0,.24,.45,.63,.78,.9,1];
+    D.animate(seq.map((r,i)=>({transform:`translateX(${i?0:30}px) rotate(${r}deg)`,offset:off[i],easing:'ease-in-out'})),{duration:1700,fill:'both'});
+    [.14,.35,.55,.71].forEach((o,i)=>setTimeout(()=>thud(.7-i*.15),o*1700));await wait(1650);
+  }else D.animate([{transform:'none'}],{duration:1,fill:'both'});
+  D.classList.add('awake');chime();if(!calm())$('#dimg').animate([{transform:'none'},{transform:'scale(1.09,.9)'},{transform:'scale(.95,1.06)'},{transform:'none'}],{duration:380,easing:'ease-out'});
+  $('#ct').textContent='He is up. So are you.';$('#cs').textContent='Everything is right where you left it.';
+  $('#cb').textContent='Rock in';$('#cb').disabled=false;awake=true;busy=false;
+}
+$('#cb').onclick=async()=>{
+  if(busy)return;if(!awake)return up();busy=true;const b=$('#back');
+  if(!calm())await b.animate([{opacity:1},{opacity:0}],{duration:260,easing:'ease-in-out',fill:'forwards'}).finished;b.hidden=true;openApp();
+};
+D.insertAdjacentHTML('beforeend',EYES);
+
+/* ---------- backup and restore ---------- */
+const ask=$('#ask');let incoming=null;
+$('#backup').onclick=()=>{flush();PHONE.backup(`rock-in-backup-${NOW}.json`)};
+$('#restore').onclick=()=>{flush();PHONE.restore()};
+const pin=$('#pin');pin.hidden=!PHONE.canPin();pin.onclick=()=>PHONE.pinWidget();
+const askShow=(t,p,yes)=>{$('#at').textContent=t;$('#ap').textContent=p;$('#ayes').hidden=!yes;$('#ano').textContent=yes?'Keep mine':'Close';ask.hidden=false;if(!calm())ask.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});$('#ano').focus({preventScroll:true})};
+const askHide=async()=>{incoming=null;if(!calm())await ask.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-in',fill:'forwards'}).finished;ask.hidden=true;ask.getAnimations().forEach(a=>a.cancel())};
+$('#ano').onclick=askHide;ask.onclick=e=>{if(e.target===ask)askHide()};
+$('#ayes').onclick=()=>{if(!incoming)return;clearTimeout(due);wrote='';restoring=true;PHONE.save(JSON.stringify({...incoming,last:NOW}));location.reload()};
+let restoring=false;
+const plain=o=>o&&typeof o==='object'&&!Array.isArray(o),isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
+/* only ever take the fields this app knows, in the shapes it expects */
+function clean(o){
+  if(!plain(o)||o.app!=='rock-in'||!plain(o.log))return null;const b=blank(),n={...b};
+  if(isDay(o.start))n.start=o.start;if(/^\d\d:\d\d$/.test(o.time))n.time=o.time;if(o.goal>=1&&o.goal<=7)n.goal=Math.round(o.goal);
+  for(const[k,v]of Object.entries(plain(o.gym)?o.gym:{}))if(isDay(k)&&(v===1||v==='r'))n.gym[k]=v;
+  for(const[k,v]of Object.entries(plain(o.sets)?o.sets:{}))if(isDay(k)&&v>0&&v<1e5)n.sets[k]=Math.round(v);
+  for(const h in n.log)for(const[k,v]of Object.entries(plain(o.log[h])?o.log[h]:{}))if(isDay(k)&&plain(v))n.log[h][k]={done:v.done?1:0,note:String(v.note||''),...(v.miss?{miss:true}:{})};
+  if(plain(o.draft)&&isDay(o.draft.day)&&typeof o.draft.text==='string')n.draft={day:o.draft.day,text:o.draft.text};
+  for(const g of Array.isArray(o.goals)?o.goals:[])if(plain(g)&&typeof g.text==='string'&&g.text.trim())n.goals.push({id:String(g.id||n.goals.length),text:g.text.slice(0,300),added:isDay(g.added)?g.added:NOW,done:isDay(g.done)?g.done:''});
+  if(typeof o.goalDraft==='string')n.goalDraft=o.goalDraft.slice(0,300);
+  return n;
+}
+/* Android hands the chosen file back here */
+window.restored=s=>{
+  let o=null;try{o=clean(JSON.parse(s))}catch{}
+  if(!o)return askShow("That isn't a Rock In backup",'Nothing on this phone changed. Look for a file named rock-in-backup.');
+  incoming=o;const j=Object.values(o.log.line).filter(e=>e.done).length,g=Object.values(o.gym).filter(v=>v===1).length,s_=Object.values(o.sets).reduce((a,b)=>a+b,0);
+  askShow('Use this backup?',`It has ${g} gym ${g===1?'day':'days'}, ${s_} ${s_===1?'set':'sets'}, ${j} journal ${j===1?'entry':'entries'} and ${o.goals.length} ${o.goals.length===1?'goal':'goals'}. It replaces everything in the app right now.`,true);
+};
+
+/* ---------- called by Android ---------- */
+const inset=s=>{const[t,b]=s.split(',');document.documentElement.style.setProperty('--sat',t+'px');document.documentElement.style.setProperty('--sab',b+'px')};
+window.insets=inset;inset(PHONE.insets());
+window.back=()=>{   /* true when the back gesture closed something */
+  if(cracking)crack.onclick?.();else if(!ask.hidden)askHide();else if(!card.hidden)dayDone();else if(!gcard.hidden)goalShut();else if(!page.hidden)shut();else if(!look.hidden)hide(look);else return false;return true};
+window.shaken=()=>{if(atHome())audio()?.then(()=>say())};
+/* a new version is waiting: one tap opens it now, otherwise it comes with the next opening */
+const fresh=$('#fresh');
+window.news=()=>{if(opening)return;const n=TELL('news');fresh.hidden=!n;fresh.textContent=n==='app'?'Update the app':'New version ready'};
+fresh.onclick=()=>{flush();TELL('news')==='app'?TELL('updateApp'):location.reload()};
+$('#ver').textContent=TELL('version')||'';
+const settle=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>PHONE.ready()));
+/* back after a while, or from the widget: play the opening again, unless something is half written */
+window.returned=()=>{if(opening||cracking||!$('#back').hidden||!page.hidden||!card.hidden||!gcard.hidden||!ask.hidden)return settle();flush();location.reload()};
+const stash=()=>{if(restoring)return;if(!page.hidden&&pday!==NOW)keep();if(open_){entry_(open_.k,open_.d).note=note.value.trim()}goalKeep();flush()};
+window.stashNow=stash;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stash();ac?.suspend()}else{ac?.resume();turn()}});
+const turn=()=>{if(iso(today_())!==NOW&&atHome()&&document.activeElement!==gin){flush();location.reload()}};setInterval(turn,10000);   /* past midnight: a fresh day, and on Monday a fresh week */
+
+/* ---------- the fortune cookie ----------
+   One a day, sealed until the first thing is checked off. It cracks open, and the fortune becomes the line under the day. */
+const RARE=['You went four times. That is why it says four.','Next week you will start at zero. Everyone does. It is Monday.','You opened a cookie. The cookie is now open.'];
+/* every fortune and the clip that reads it */
+const SPOKEN={"Every journey ends where it stops.":'journey',"The heaviest weight is the one that weighs the most.":'heaviest',"Today is the youngest you'll be all day.":'youngest',"If you finish, you'll be done.":'finish',"Tomorrow is just today, but later.":'tomorrow',"Believe in yourself, because you're you.":'believe',"You're closer than you were when you were farther away.":'closer',"The man who eats lunch has had lunch.":'lunch',"Before you were strong, you were less strong.":'strong',"Sleep is easier with your eyes closed.":'sleep',"Wake up tomorrow and you'll be awake.":'awake','Muscles grow when they get bigger.':'bigger','A closed door is not open.':'door','You opened a cookie. The cookie is now open.':'cookie','You went four times. That is why it says four.':'four','Next week you will start at zero. Everyone does. It is Monday.':'monday'};
+const head=$('.head'),line=$('#togo'),jar=$('#cookie'),jpic=$('#cpic'),sticker=$('#cseal'),crack=$('#crack');
+const EXTRA='One more, because you earned it.',HINT={sealed:'Check one thing off to unlock your fortune.',ready:'Your fortune is ready. Go on, crack it.'};
+const SEAM='500,-20 502,12 511,49 520,90 496,109 495,133 470,150 491,169 504,191 520,215 500,233 487,262 478,280 495,306 506,323 512,350 492,374 483,400 462,420 479,439 484,468 492,490 478,510 462,532 448,560 463,590 463,611 470,640 472,776 467,914 455,1050';
+let ck={state:'sealed',gold:false,text:''},cracking=false,idle=0;
+const pic=(p='')=>`cookie${p}${ck.gold?'-gold':''}.webp`,spring='cubic-bezier(.34,1.4,.5,1)',ease='cubic-bezier(.45,.03,.2,1)';
+
+/* the line can grow or lose a row, and what is below it glides along */
+async function retext(t,gold=false,slow=0){
+  const h=line.offsetHeight,quick=calm(),me=retext.n=(retext.n||0)+1;
+  if(!quick&&!slow)await line.animate([{opacity:1},{opacity:0}],{duration:150,easing:'ease-in',fill:'forwards'}).finished.catch(()=>{});
+  if(me!==retext.n)return;   /* a newer line is on its way */
+  line.textContent=t;line.classList.toggle('lucky',gold);line.classList.toggle('short',ck.state!=='open');line.getAnimations().forEach(a=>a.cancel());
+  const n=line.offsetHeight;if(quick)return;
+  if(n!==h)head.animate([{marginBottom:16+h-n+'px'},{marginBottom:'16px'}],{duration:320,easing:'ease-in-out'});
+  return line.animate([{opacity:0},{opacity:1}],{duration:slow||240,easing:'ease-out'}).finished.catch(()=>{});
+}
+/* today's cookie. What is in it, and whether it was cracked, is kept with the entries, so closing the app changes nothing. */
+const kept=()=>{DB.cookie={day:NOW,plain:ck.plain,rare:ck.rare||'',open:ck.opened?1:0,ate:ck.ate?1:0};keepSoon()};
+function bake(){
+  const o=DB.cookie?.day===NOW?DB.cookie:{},gold=fourth();
+  ck={plain:FORTUNES.includes(o.plain)?o.plain:deal(FORTUNES,DB.fortunes??={}),rare:RARE.includes(o.rare)?o.rare:undefined,opened:!!o.open,ate:!!o.ate&&RARE.includes(o.rare),gold};
+  const second=ck.opened&&!ck.ate&&gold;   /* the gold one that dropped in is still waiting */
+  ck.bonus=second;ck.state=ck.opened&&!second?'open':second||have()?'ready':'sealed';ck.text=ck.plain;if(ck.ate)ck.text=ck.rare;else if(gold)dealt();
+  const s=ck.state;jpic.src=pic();jar.hidden=s==='open';jar.className=s==='sealed'?'sealed':'';jar.setAttribute('aria-label',s==='sealed'?'Fortune cookie, sealed. Check one thing off to unlock it.':'Crack your fortune cookie');
+  line.textContent=s==='open'?ck.text:second?EXTRA:HINT[s];line.classList.toggle('lucky',s==='open'&&gold&&ck.ate);line.classList.toggle('short',s!=='open');
+  if(s==='ready')idle=setInterval(wiggle,3200);kept();
+}
+const wiggle=()=>{if(ck.state==='ready'&&!cracking&&!calm())jpic.animate([0,-7,6,-4,2,0].map(r=>({transform:`rotate(${r}deg)`,easing:'ease-in-out'})),{duration:760})};
+/* the first thing checked off today: the seal comes loose and the cookie wakes up, once it can be seen */
+/* only the day that brings the 4th stamp earns a gold one */
+const fourth=()=>S.gym[TODAY]===1&&S.gym.filter(v=>v===1).length===GOAL;
+const seen=()=>new Promise(ok=>{const o=new IntersectionObserver(e=>{if(e.at(-1).isIntersecting&&page.hidden&&card.hidden){o.disconnect();ok()}},{root:view,threshold:.6});o.observe(jar)});
+const dealt=()=>{ck.text=ck.gold?(ck.rare??=deal(RARE,DB.rare??={})):ck.plain;if(ck.gold)kept()};
+/* anything checked off today, and still checked off? */
+const have=()=>S.gym[TODAY]===1||Object.values(LOG).some(l=>l[NOW]?.done)||GOALS.some(g=>g.done===NOW);
+/* the cookie follows the day: with nothing left checked off it goes back behind its seal. And it follows the week: gold when the 4th stamp goes in, plain again if that stamp is taken back */
+async function dress(){
+  if(dress.on)return;dress.on=true;
+  while(!cracking){
+    if(ck.state==='ready'&&!ck.bonus&&!have()){await relock();continue}
+    if(ck.state==='earned'&&!have())ck.state='sealed';
+    if(ck.state!=='ready'&&ck.state!=='open'||fourth()===ck.gold)break;
+    if(fourth()){
+      if(ck.state==='open'&&ck.ate){ck.gold=true;line.classList.add('lucky');continue}   /* that gold one is already eaten: only the color comes back */
+      await wait(450);if(!fourth())continue;
+      if(ck.state==='open')await bonus();else await seen();
+      if(!fourth())continue;await gild();
+    }else await ungild();
+  }
+  dress.on=false;
+}
+/* cracked the regular one already? Then a second one drops in. */
+async function bonus(){
+  ck.state='ready';ck.bonus=true;jpic.src=pic();await jpic.decode().catch(()=>{});jar.hidden=false;jar.style.visibility='';jar.className='';jar.setAttribute('aria-label','Crack your fortune cookie');
+  retext(EXTRA);await seen();if(!calm())await jar.animate([{opacity:0,transform:'translateY(-14px) scale(.8)'},{opacity:1,transform:'none'}],{duration:420,easing:spring}).finished;await wait(300);
+}
+/* up it goes, spinning like a coin. It turns gold while it is edge on, so there is no moment where one picture swaps for the other. */
+async function gild(){
+  clearInterval(idle);ck.gold=true;dealt();for(const p of['-l','-r'])new Image().src=pic(p);
+  const g=new Image();g.src=pic();g.alt='';g.className='over';await g.decode().catch(()=>{});
+  if(calm()){jpic.src=pic();chime();return}
+  const T=1050,turns=2,soft=t=>t*t*(3-2*t),up=.14,down=.8,pose=[],face=[];let was=0;g.style.opacity=0;jpic.after(g);
+  for(let i=0;i<=84;i++){
+    const t=i/84,a=Math.min(1,Math.max(0,(t-up)/(down-up))),r=360*turns*soft(a),y=-15*4*a*(1-a);
+    /* crouch, stretch, land, settle */
+    const sq=t<up?-.13*Math.sin(Math.PI*t/up*.5):t<down?-.13*(1-Math.min(1,a/.12))-.04*Math.sin(Math.PI*a):-.15*Math.sin(Math.PI*Math.min(1,(t-down)/.1))*(t<down+.1?1:0)+(t>=down+.1?.05*Math.sin(Math.PI*(t-down-.1)/(.1)):0);
+    pose.push({transform:`perspective(420px) translateY(${y.toFixed(2)}px) rotateY(${r.toFixed(2)}deg) scale(${(1-sq*.7).toFixed(4)},${(1+sq).toFixed(4)})`});
+    const gold=r>=450?1:0;if(gold!==was){face.push({opacity:was,offset:t},{opacity:gold,offset:t});was=gold}
+  }
+  const o={duration:T,easing:'linear',fill:'both'},moves=[jpic,g].map(e=>e.animate(pose,o));g.animate([{opacity:0,offset:0},...face,{opacity:1,offset:1}],o);jpic.animate([{opacity:1,offset:0},...face.map(f=>({opacity:1-f.opacity,offset:f.offset})),{opacity:0,offset:1}],o);
+  tick1(.2);PHONE.buzz(.2);setTimeout(()=>{thud(.45);chime();PHONE.buzz(.7);sparks()},T*down);
+  await moves[0].finished;jpic.src=pic();await jpic.decode().catch(()=>{});jpic.getAnimations().forEach(a=>a.effect.getKeyframes()[0].filter||a.cancel());g.remove();
+  idle=setInterval(wiggle,3200);
+}
+/* gold flecks, thrown out where it lands */
+function sparks(){
+  for(let i=0;i<16;i++){
+    const b=document.createElement('i'),a=-Math.PI*(.04+.92*Math.random()),v=34+Math.random()*44,z=3+Math.random()*4,k=[];b.className='fleck';
+    b.style.cssText=`width:${z}px;height:${z}px;background:${['#f7c843','#ffe48a','#d99a22'][i%3]}`;jar.append(b);
+    for(let j=0;j<=12;j++){const t=j/12,s=1-(1-t)**2;k.push({transform:`translate(${Math.cos(a)*v*s}px,${Math.sin(a)*v*s+46*t*t}px) rotate(${45+260*s*(i%2?1:-1)}deg) scale(${1-.5*t})`,opacity:t<.45?1:1-(t-.45)/.55})}
+    b.animate(k,{duration:700+Math.random()*350,easing:'linear',fill:'both'}).finished.then(()=>b.remove());
+  }
+}
+/* everything undone: any gold drains out while it dims, and the seal settles back on */
+async function relock(){
+  clearInterval(idle);ck.state='sealed';const gold=ck.gold;ck.gold=false;dealt();jar.setAttribute('aria-label','Fortune cookie, sealed. Check one thing off to unlock it.');retext(HINT.sealed);
+  let g;if(gold){g=new Image();g.src=jpic.getAttribute('src');g.alt='';g.className='over';await g.decode().catch(()=>{});jpic.after(g);jpic.src=pic();await jpic.decode().catch(()=>{})}
+  jar.className='sealed';if(calm()){g?.remove();return}
+  await Promise.all([g?.animate([{opacity:1},{opacity:0}],{duration:460,easing:'ease-in-out',fill:'forwards'}).finished,
+    sticker.animate([{transform:'translate(-50%,-50%) rotate(-8deg) scale(1.18)',opacity:0},{transform:'translate(-50%,-50%) rotate(-8deg)',opacity:1}],{duration:420,delay:80,easing:'ease-out',fill:'backwards'}).finished]);g?.remove();
+}
+/* taken back, but something else is still checked off: the gold just drains out */
+async function ungild(){
+  const extra=ck.bonus&&ck.state==='ready';ck.gold=false;
+  if(ck.state==='open'){line.classList.remove('lucky');return}
+  dealt();
+  if(extra){ck.state='open';ck.bonus=false;clearInterval(idle);if(!calm())await jar.animate([{opacity:1},{opacity:0}],{duration:420,easing:'ease-in-out',fill:'forwards'}).finished;jar.hidden=true;jar.getAnimations().forEach(a=>a.cancel());return retext(ck.plain)}
+  const g=new Image();g.src=jpic.getAttribute('src');g.alt='';g.className='over';await g.decode().catch(()=>{});jpic.after(g);jpic.src=pic();await jpic.decode().catch(()=>{});
+  if(!calm())await g.animate([{opacity:1},{opacity:0}],{duration:520,easing:'ease-in-out',fill:'forwards'}).finished;g.remove();
+}
+function earn(){
+  if(!have())return;   /* only something from today counts */
+  if(ck.state!=='sealed')return;ck.state='earned';
+  const look_=new IntersectionObserver(async e=>{
+    if(!e.at(-1).isIntersecting||!page.hidden||!card.hidden)return;look_.disconnect();await wait(620);if(ck.state!=='earned')return;
+    ck.state='ready';setTimeout(dress,950);jar.className='';jar.setAttribute('aria-label','Crack your fortune cookie');retext(HINT.ready);PHONE.buzz(.3);
+    if(!calm()){
+      sticker.animate([{transform:'translate(-50%,-50%) rotate(-8deg)',opacity:1},{transform:'translate(-50%,-88%) rotate(4deg) scale(1.22)',opacity:1,offset:.35,easing:'cubic-bezier(.5,0,.9,.6)'},{transform:'translate(-20%,130%) rotate(70deg) scale(.9)',opacity:0}],{duration:620,easing:'cubic-bezier(.2,.7,.4,1)'});
+      jpic.animate([{transform:'none',easing:'cubic-bezier(.3,0,.5,1)'},{transform:'translateY(3px) scale(1.07,.9)',offset:.16,easing:'cubic-bezier(.2,.6,.4,1)'},{transform:'translateY(-13px) scale(.96,1.05) rotate(-5deg)',offset:.44,easing:'cubic-bezier(.6,0,.8,.5)'},{transform:'translateY(1px) scale(1.05,.94)',offset:.72,easing:'ease-out'},{transform:'none'}],{duration:720,delay:120});
+    }
+    clearInterval(idle);idle=setInterval(wiggle,3200);
+  },{root:view,threshold:.6});
+  look_.observe(jar);
+}
+
+/* sound: a dry crunch, then paper sliding out */
+function noise(at,len,freq,q,vol,type='bandpass'){
+  if(!ac)return;const n=ac.createBufferSource(),b=ac.createBuffer(1,Math.ceil(ac.sampleRate*len),ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**2.4;
+  const f=ac.createBiquadFilter(),g=ac.createGain();f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=vol;n.buffer=b;n.connect(f).connect(g).connect(ac.destination);n.start(ac.currentTime+at);
+}
+function crunch(){
+  noise(0,.11,900,.7,1.5);noise(0,.05,3600,.8,1.1);
+  for(let i=0;i<13;i++)noise(.018+Math.random()*.2*(i/12)+i*.009,.018+Math.random()*.03,1400+Math.random()*3600,1.6,.9*(1-i/16));
+}
+const tick1=v=>noise(0,.03,2600,2,v);
+const flick=v=>{noise(0,.13,3000,.6,v);noise(.02,.2,6200,.6,v*.6,'highpass')};   /* a crease letting go */
+function rustle(){noise(.05,.34,5200,.5,.16,'highpass');noise(.16,.3,3800,.6,.12,'highpass')}
+
+/* the paper: one strip, folded once down the middle, drawn in thin slices along its real bend, so it turns, bows and shades as it opens */
+function paper(cv,text,gold){
+  const W=Math.min(312,home.clientWidth-36),K=Math.min(3,devicePixelRatio||1),P=30,N=156,far=760,ink=gold?'#4a2c04':'#a51c12';
+  const pen=document.createElement('canvas').getContext('2d'),font=z=>`700 ${z}px "Zen Kaku Gothic New",sans-serif`;let z=20,rows;
+  for(;;z-=.5){pen.font=font(z);const w=text.split(' '),len=a=>pen.measureText(a).width;rows=[text];
+    if(len(text)>W-70){let best=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),m=Math.max(len(a),len(b));if(m<best){best=m;rows=[a,b]}}}
+    if(Math.max(...rows.map(len))<=W-36||z<14)break}
+  const H=rows.length>1?88:62,face=back=>{
+    const c=document.createElement('canvas');c.width=W*K;c.height=H*K;const x=c.getContext('2d');x.scale(K,K);
+    x.fillStyle=gold?(back?'#dcae3e':'#f6d777'):(back?'#e6dcc4':'#f5eedd');x.fillRect(0,0,W,H);
+    for(let i=0;i<900;i++){x.fillStyle=Math.random()<.5?'#6b4a1a0d':'#ffffff1c';x.fillRect(Math.random()*W,Math.random()*H,1+Math.random()*5,.7)}   /* fibres */
+    for(const e of[.5]){const g=x.createLinearGradient(W*e-4,0,W*e+4,0);g.addColorStop(0,'#5a3d1500');g.addColorStop(.42,'#5a3d1530');g.addColorStop(.58,'#ffffff66');g.addColorStop(1,'#ffffff00');x.fillStyle=g;x.fillRect(W*e-4,0,8,H)}
+    x.globalAlpha=back?.09:1;x.fillStyle=ink;x.font=font(z);x.textAlign='center';x.textBaseline='middle';rows.forEach((r,i)=>x.fillText(r,W/2,H/2+(i-(rows.length-1)/2)*z*1.36+1));
+    x.globalAlpha=1;x.strokeStyle='#5a3d1526';x.lineWidth=1;x.strokeRect(.5,.5,W-1,H-1);return c};
+  const front=face(0),rear=face(1),cw=W+P*2,ch=H+P*2,x=cv.getContext('2d');cv.width=cw*K;cv.height=ch*K;cv.style.width=cw+'px';cv.style.height=ch+'px';
+  const soft=document.createElement('canvas');soft.width=120;soft.height=60;{const g=soft.getContext('2d');g.filter='blur(7px)';g.fillStyle='#000';g.fillRect(16,16,88,28)}
+  const ss=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)},ds=W/N,mid=N/2;
+  /* l and r: how far each half is turned up from flat (pi is folded right over the other one), and how much it bows */
+  return(l,r)=>{
+    const q=[];
+    for(const[dir,f]of[[1,r],[-1,l]]){let X=0,Z=0,px=0;
+      for(let i=0;i<mid;i++){const u=(i+.5)/N,a=f.a*ss(.5+u/.034)+f.bow*u*2;
+        X+=Math.cos(a)*ds;Z+=Math.sin(a)*ds;const nx=X*far/(far-Z);
+        q.push({b:dir>0?1:2,k:dir>0?mid+i:mid-1-i,x0:Math.min(px,nx)*dir,x1:Math.max(px,nx)*dir,z:Z,front:nx>=px,n:(dir>0?.34:-.34)*Math.sin(a)+.94*Math.cos(a),s:far/(far-Z)});px=nx}}
+    for(const e of q)if(e.x0>e.x1)[e.x0,e.x1]=[e.x1,e.x0];
+    /* a flap in the air shades what lies under it, softer the higher it is */
+    const over=[0,1].map(b=>{const f=q.filter(e=>e.b===b+1);return{lo:Math.min(...f.map(e=>e.x0)),hi:Math.max(...f.map(e=>e.x1)),z:f.reduce((a,e)=>a+e.z,0)/f.length,s:.34*ss(((b?l:r).a-.35)/.9)}});
+    for(const e of q){e.d=0;const m=(e.x0+e.x1)/2;over.forEach((o,b)=>{if(e.b===b+1||o.z<e.z+1.5)return;const g=9+o.z*.4,out=Math.max(o.lo-m,m-o.hi,0);e.d=Math.max(e.d,o.s*ss(1-out/g)*ss((o.z-e.z)/8)/(1+(o.z-e.z)/60))})}
+    const shut=r.a>1.6;q.sort((a,b)=>shut&&a.b!==b.b?(a.b===1?1:-1):a.z-b.z);x.setTransform(K,0,0,K,0,0);x.clearRect(0,0,cw,ch);
+    let lo=0,hi=0;for(const e of q){lo=Math.min(lo,e.x0);hi=Math.max(hi,e.x1)}
+    const cx=cw/2+W/8*(1-Math.cos(r.a)),cy=ch/2;   /* folded or open, it stays centered */x.globalAlpha=.5;x.drawImage(soft,cx+lo-(hi-lo)*.18,cy-H/2-H*.36+9,(hi-lo)*1.36,H*1.72);x.globalAlpha=1;
+    for(const e of q){const h=H*e.s,L=(e.front?e.n:-e.n),a=Math.round((cx+e.x0)*K)/K,w=Math.max(1/K,Math.round((cx+e.x1)*K)/K-a),t=cy-h/2;   /* whole screen dots, so no seams */
+      x.drawImage(e.front?front:rear,e.k*ds*K,0,ds*K,H*K,a,t,w,h);
+      const dark=Math.min(.46,Math.max(0,(.94-L)*.36)+e.d);if(dark>.004){x.fillStyle=`rgba(48,26,6,${dark.toFixed(3)})`;x.fillRect(a,t,w,h)}else if(L>.945){x.fillStyle=`rgba(255,255,255,${Math.min(.3,(L-.94)*2.4).toFixed(3)})`;x.fillRect(a,t,w,h)}}
+  };
+}
+const REST=[.12,.15],flap=(a,rest)=>({a,rest,v:0,bow:-.1});
+/* the top half springs open by itself, like paper that was held shut. Its free end trails behind the crease, and the half underneath lifts a little with it. */
+function unfold(draw,t1){
+  const l={...flap(0,REST[0]),bow:0},r={...flap(3.09,REST[1]),bow:0};draw(l,r);
+  return new Promise(done=>{let from,sim=0;const f=now=>{from??=now;const t=now-from;
+    for(;sim<t;sim+=4)if(sim>=t1){step(l,r)}
+    draw(l,r);if(t>t1+1350)return done();requestAnimationFrame(f)};requestAnimationFrame(f)});
+}
+function step(l,r){
+  const h=.004;r.v+=(-46*(r.a-r.rest)-9.6*r.v)*h;r.a+=r.v*h;
+  const up=Math.max(0,Math.sin(r.a-r.rest)),o=Math.min(1,Math.max(0,(3.09-r.a)/1.6)),free=o*o*(3-2*o);   /* pressed flat while shut, relaxed once open */
+  r.bow+=((-.1*free-r.v*.075)-r.bow)*Math.min(1,h*22);l.a=l.rest*free+.34*up*free;l.bow=(-.1-.12*up)*free;
+}
+
+/* the clip that reads this fortune, unpacked only now, so opening the app stays quick */
+async function learn(k){if(ac&&!bufs[k]&&window.TALES?.[k])try{bufs[k]=await ac.decodeAudioData(Uint8Array.from(atob(TALES[k]),c=>c.charCodeAt(0)).buffer)}catch{}}
+
+/* the big moment. Everything here only moves, turns or fades, so it stays smooth. */
+async function open_cookie(){
+  if(cracking||dress.on||ck.state!=='ready')return;cracking=true;clearInterval(idle);await audio();await learn(SPOKEN[ck.text]);
+  ck.opened=true;if(ck.gold)ck.ate=true;kept();   /* from here on it counts as opened, even if the app is closed right now */
+  const soft=calm(),from=jpic.getBoundingClientRect(),box=home.getBoundingClientRect();
+  crack.innerHTML=`<div class="dark"></div><div class="slip"><canvas role="img"></canvas></div><div class="ckbox"><img class="whole" src="${pic()}" alt=""><svg viewBox="0 0 1024 1024" aria-hidden="true"><polyline points="${SEAM}" pathLength="1"/></svg><img class="hl" src="${pic('-l')}" alt=""><img class="hr" src="${pic('-r')}" alt=""><div class="bits"></div></div><button type="button" class="main" id="keep">Keep it</button>`;
+  const q=s=>$(s,crack),slip=q('.slip'),ckb=q('.ckbox'),L=q('.hl'),R=q('.hr'),W=q('.whole'),keep=q('#keep');
+  const sheet=q('canvas');sheet.setAttribute('aria-label',ck.text);await document.fonts.ready;const ply=paper(sheet,ck.text,ck.gold);await Promise.all([W,L,R].map(i=>i.decode().catch(()=>{})));
+  crack.hidden=false;const big=ckb.getBoundingClientRect(),s0=from.width/big.width,x0=from.left+from.width/2-big.left-big.width/2,y0=from.top+from.height/2-big.top-big.height/2;
+  jar.style.visibility='hidden';const F={fill:'both'};
+  if(soft){ply(...REST.map(a=>flap(a,a)));setTimeout(()=>say(SPOKEN[ck.text]),250);W.style.opacity=0;L.style.opacity=R.style.opacity=1;L.style.transform='translate(-22%,34%) rotate(-24deg)';R.style.transform='translate(22%,34%) rotate(22deg)';crunch();PHONE.buzz(1);await crack.animate([{opacity:0},{opacity:1}],{duration:200}).finished}
+  else{
+    /* up to the middle, on one curve */
+    q('.dark').animate([{opacity:0},{opacity:1}],{duration:420,easing:'ease-out',...F});slip.style.opacity=0;keep.style.opacity=0;
+    await ckb.animate([{transform:`translate(${x0}px,${y0}px) scale(${s0})`},{transform:'none'}],{duration:560,easing:ease,...F}).finished;
+    /* two squeezes, the second one harder */
+    const sq=ckb.animate([{transform:'none'},{transform:'scale(1.045,.95) rotate(-2.5deg)',offset:.2},{transform:'none',offset:.42},{transform:'scale(1.1,.89) rotate(3deg)',offset:.78},{transform:'scale(1.12,.875) rotate(3.4deg)'}],{duration:ck.gold?760:560,easing:'ease-in-out',...F});
+    setTimeout(()=>{tick1(.3);PHONE.buzz(.25)},90);
+    /* the crack runs down it while it is still being squeezed */
+    const pl=q('polyline').animate([{strokeDashoffset:1,opacity:1},{strokeDashoffset:0,opacity:1}],{duration:190,delay:(ck.gold?760:560)-190,easing:'cubic-bezier(.6,0,1,1)',fill:'both'});
+    setTimeout(()=>{tick1(.6);PHONE.buzz(.45)},(ck.gold?760:560)-180);await sq.finished;
+    /* and it goes */
+    crunch();thud(.9);W.style.opacity=0;pl.cancel();L.style.opacity=R.style.opacity=1;
+    ckb.animate([{transform:'scale(1.12,.875) rotate(3.4deg)'},{transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.8,.3,1)',...F});
+    const fall='cubic-bezier(.12,.75,.25,1)';
+    L.animate([{transform:'none'},{transform:'translate(-22%,34%) rotate(-24deg)'}],{duration:900,easing:fall,...F});
+    R.animate([{transform:'none'},{transform:'translate(22%,34%) rotate(22deg)'}],{duration:900,easing:fall,...F});
+    const tone=ck.gold?['#f7c843','#b67a10','#ffe48a']:['#f6b04a','#c9721c','#ffe2a0'];
+    for(let i=0;i<20;i++){
+      const b=document.createElement('i'),a=Math.random()*6.283,v=70+Math.random()*120,dx=Math.cos(a)*v*1.15,up=-Math.abs(Math.sin(a))*v*.8-20,z=4+Math.random()*9,r=(Math.random()-.5)*900,sx=(Math.random()-.5)*20,sy=(Math.random()-.5)*130-10;
+      b.style.cssText=`width:${z}px;height:${z*.8}px;background:${tone[i%3]};clip-path:polygon(${10+Math.random()*30}% 0,100% ${Math.random()*40}%,${60+Math.random()*30}% 100%,0 ${50+Math.random()*40}%)`;q('.bits').append(b);
+      /* thrown, then falling: sampled along a real arc, so there is no corner in the path */
+      const T=1000+Math.random()*350,k=[];for(let j=0;j<=14;j++){const t=j/14,s=1-(1-t)**2;k.push({transform:`translate(${sx+dx*s}px,${sy+up*2*t+260*t*t}px) rotate(${r*s}deg)`,opacity:t<.6?1:1-(t-.6)/.4})}
+      b.animate(k,{duration:T,easing:'linear',fill:'both'});
+    }
+    /* the paper is lifted out still folded, then opens one flap at a time */
+    slip.style.opacity='';rustle();if(ck.gold)chime();const T1=470;
+    slip.animate([{transform:'translate(-50%,-50%) translateY(26px) rotate(7deg) scale(.86)'},{transform:'translate(-50%,-50%) translateY(-112px) rotate(-1.5deg) scale(1)'}],{duration:880,easing:'cubic-bezier(.3,.5,.2,1)',...F});
+    setTimeout(()=>{flick(.2);PHONE.buzz(.12)},T1+40);setTimeout(()=>say(SPOKEN[ck.text]),T1+420);
+    await unfold(ply,T1);
+  }
+  PHONE.buzz(.15);keep.style.opacity='';if(!soft)keep.animate([{opacity:0,transform:'translate(-50%,10px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:320,easing:'ease-out',...F});keep.focus({preventScroll:true});
+  await new Promise(ok=>{crack.onclick=ok});crack.onclick=null;
+  /* the paper goes home to the line under the day */
+  ck.state='open';view.scrollTop=0;
+  if(soft){retext(ck.text,ck.gold);await crack.animate([{opacity:1},{opacity:0}],{duration:200}).finished}
+  else{
+    keep.animate([{opacity:1},{opacity:0}],{duration:160,...F});
+    for(const[e,x,r]of[[L,-34,-52],[R,34,50]])e.animate([{transform:`translate(${x<0?-22:22}%,34%) rotate(${x<0?-24:22}deg)`,opacity:1},{transform:`translate(${x}%,120%) rotate(${r}deg)`,opacity:0}],{duration:460,easing:'cubic-bezier(.5,0,.9,.7)',...F});
+    const a=slip.getBoundingClientRect(),h=head.getBoundingClientRect(),l=line.getBoundingClientRect(),k=.62,X=l.left+(a.width-60)*k/2-(a.left+a.width/2),Y=l.top+13-(a.top+a.height/2);
+    q('.dark').animate([{opacity:1},{opacity:0}],{duration:560,delay:80,easing:'ease-in-out',...F});
+    slip.animate([{opacity:1},{opacity:1,offset:.5},{opacity:0,offset:.86},{opacity:0}],{duration:600,...F});
+    setTimeout(()=>retext(ck.text,ck.gold,320),470);
+    await slip.animate([{transform:'translate(-50%,-50%) translateY(-112px) rotate(-1.5deg)'},{transform:`translate(-50%,-50%) translate(${X}px,${Y-112}px) scale(${k}) rotate(0deg)`}],{duration:600,easing:ease,...F}).finished;await wait(220);
+  }
+  jar.hidden=true;crack.hidden=true;crack.innerHTML='';cracking=false;dress();
+}
+jar.onclick=()=>{
+  audio();if(ck.state==='ready')return open_cookie();
+  /* still sealed: it shakes its head */
+  tick1(.25);PHONE.buzz(.15);if(!calm())jar.animate([0,-5,5,-3,2,0].map(x=>({transform:`translateX(${x}px)`,easing:'ease-in-out'})),{duration:380});
+};
+bake();tend=dress;
+
+{const n=DB.last?Math.round((DAY-at(DB.last))/864e5):0;if(n>=3){down(n);audio();TELL('healthy')}else openApp();settle()}
+}
